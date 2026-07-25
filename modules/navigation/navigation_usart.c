@@ -17,7 +17,7 @@ static uint32_t navigation_error_count = 0;
 
 
 /**
- * @brief 校验和函数
+ * @brief 按协议计算校验和: 前13字节逐字节累加为uint16_t
  * 
  * @param packet 控制帧
  * @return uint16_t 
@@ -32,11 +32,25 @@ static uint16_t NavigationCalcChecksum(const uint8_t *packet)
     return checksum;
 }
 
+/**
+ * @brief 按小端格式读取uint16_t
+ *
+ * @param data 指向低字节在前的2字节数据
+ * @return uint16_t 解析后的16位无符号数
+ */
 static uint16_t NavigationReadU16LE(const uint8_t *data)
 {
     return (uint16_t)data[0] | ((uint16_t)data[1] << 8);
 }
 
+/**
+ * @brief 按小端格式读取float32
+ *
+ * @note STM32和ROS端当前均按IEEE754 float32传输, 这里避免直接强转导致非对齐访问风险.
+ *
+ * @param data 指向低字节在前的4字节数据
+ * @return float 解析后的浮点数
+ */
 static float NavigationReadFloatLE(const uint8_t *data)
 {
     uint32_t raw = (uint32_t)data[0] |
@@ -49,12 +63,22 @@ static float NavigationReadFloatLE(const uint8_t *data)
     return value;
 }
 
+/**
+ * @brief 记录解析错误状态
+ *
+ * @note 错误帧不会更新vx/vy, 只更新状态和错误计数, 防止非法数据进入控制链路.
+ */
 static void NavigationSetError(Navigation_Status_e status)
 {
     navigation_ctrl[NAVIGATION_TEMP].status = status;
     navigation_ctrl[NAVIGATION_TEMP].error_count = ++navigation_error_count;
 }
 
+/**
+ * @brief 检查速度字段是否合法
+ *
+ * @note 协议中vx/vy范围为-2.5~2.5 m/s, vz为预留字段, 当前要求接近0.
+ */
 static uint8_t NavigationSpeedIsLegal(float vx, float vy, float vz)
 {
     if (!(vx >= NAVIGATION_SPEED_MIN_MPS && vx <= NAVIGATION_SPEED_MAX_MPS))
@@ -67,11 +91,20 @@ static uint8_t NavigationSpeedIsLegal(float vx, float vy, float vz)
     return 1;
 }
 
+/**
+ * @brief 重置流式解析器状态
+ */
 static void NavigationResetParser(void)
 {
     navigation_parse_idx = 0;
 }
 
+/**
+ * @brief 校验失败后重新同步帧头
+ *
+ * @note 当前buffer中可能包含下一帧的0xA5, 因此失败后不直接全部丢弃,
+ *       而是从已收数据中查找下一个帧头, 提高抗粘包/错帧能力.
+ */
 static void NavigationResyncParser(void)
 {
     for (uint8_t i = 1; i < NAVIGATION_FRAME_SIZE; i++)
@@ -89,6 +122,11 @@ static void NavigationResyncParser(void)
     NavigationResetParser();
 }
 
+/**
+ * @brief 接受一帧合法导航数据并更新对外数据缓存
+ *
+ * @note 只有完整通过帧头、checksum、速度范围检查的帧才会喂daemon.
+ */
 static void NavigationAcceptFrame(const uint8_t *packet, float vx, float vy, float vz, uint16_t checksum)
 {
     navigation_ctrl[NAVIGATION_LAST] = navigation_ctrl[NAVIGATION_TEMP];
@@ -106,7 +144,7 @@ static void NavigationAcceptFrame(const uint8_t *packet, float vx, float vy, flo
 }
 
 /**
- * @brief 导航串口控制帧解析解析函数
+ * @brief 解析一帧完整的导航控制帧
  * 
  * @param packet ROS上位机发送的控制帧
  * @return uint8_t 
@@ -146,6 +184,12 @@ static uint8_t NavigationDecodeFrame(const uint8_t *packet)
     return 1;
 }
 
+/**
+ * @brief 校验失败后重新同步帧头
+ *
+ * @note 当前buffer中可能包含下一帧的0xA5, 因此失败后不直接全部丢弃,
+ *       而是从已收数据中查找下一个帧头, 提高抗粘包/错帧能力.
+ */
 static void NavigationParseByte(uint8_t data)
 {
     if (navigation_parse_idx == 0)
@@ -188,7 +232,7 @@ static void NavigationRxCallback(void)
 }
 
 /**
- * @brief 导航串口接受丢失回调函数
+ * @brief 导航串口离线/超时回调函数
  * 
  * @param id 
  */
@@ -205,10 +249,10 @@ static void NavigationLostCallback(void *id)
 
 
 /**
- * @brief 导航串口初始化函数
- * 
- * @param navigation_usart_handle usart句柄
- * @return Navigation_Ctrl_s* 
+ * @brief 初始化导航USART模块并注册daemon
+ *
+ * @param navigation_usart_handle 导航通信使用的USART句柄, 当前为USART6
+ * @return Navigation_Ctrl_s* 导航数据双缓冲指针
  */
 Navigation_Ctrl_s *NavigationUSARTInit(UART_HandleTypeDef *navigation_usart_handle)
 {
