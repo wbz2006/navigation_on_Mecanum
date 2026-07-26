@@ -65,7 +65,9 @@ ChassisPowerInfo chassis_power_info = {0};
 
 /* 私有函数计算的中介变量,设为静态避免参数传递的开销 */
 static float chassis_vx, chassis_vy;                      // 将云台系的速度投影到底盘
-static float vt_lf, vt_rf, vt_lb, vt_rb;                  // 底盘速度解算后的临时输出,待进行限幅
+static float vt_lf, vt_rf, vt_lb, vt_rb;                  // 轮缘线速度解算结果,单位 mm/s
+static float chassis_motor_ref_lf, chassis_motor_ref_rf;  // 电机转子目标角速度,单位 deg/s
+static float chassis_motor_ref_lb, chassis_motor_ref_rb;  // 电机转子目标角速度,单位 deg/s
 
 void ChassisInit()
 {
@@ -213,11 +215,16 @@ static void OmniCalculate()
  */
 static void LimitChassisOutput()
 {
-    // 完成功率限制后进行电机参考输入设定
-    DJIMotorSetRef(motor_lf, vt_lf * CHASSIS_WHEEL_LINEAR_TO_MOTOR_APS);
-    DJIMotorSetRef(motor_rf, vt_rf * CHASSIS_WHEEL_LINEAR_TO_MOTOR_APS);
-    DJIMotorSetRef(motor_lb, vt_lb * CHASSIS_WHEEL_LINEAR_TO_MOTOR_APS);
-    DJIMotorSetRef(motor_rb, vt_rb * CHASSIS_WHEEL_LINEAR_TO_MOTOR_APS);
+    // 将轮缘线速度(mm/s)换算为 C620 反馈同单位的电机转子角速度(deg/s).
+    chassis_motor_ref_lf = vt_lf * CHASSIS_WHEEL_LINEAR_TO_MOTOR_APS;
+    chassis_motor_ref_rf = vt_rf * CHASSIS_WHEEL_LINEAR_TO_MOTOR_APS;
+    chassis_motor_ref_lb = vt_lb * CHASSIS_WHEEL_LINEAR_TO_MOTOR_APS;
+    chassis_motor_ref_rb = vt_rb * CHASSIS_WHEEL_LINEAR_TO_MOTOR_APS;
+
+    DJIMotorSetRef(motor_lf, chassis_motor_ref_lf);
+    DJIMotorSetRef(motor_rf, chassis_motor_ref_rf);
+    DJIMotorSetRef(motor_lb, chassis_motor_ref_lb);
+    DJIMotorSetRef(motor_rb, chassis_motor_ref_rb);
 }
 
 /**
@@ -370,10 +377,10 @@ SubGetMessage(chassis_sub, &chassis_cmd_recv);
 
     // 更新功率管理器的各电机误差（速度设定值 - 反馈值）
     // 误差越大 → 分配的功率预算越多
-    ChassisPower_UpdateError(0, vt_lf - motor_lf->measure.speed_aps);
-    ChassisPower_UpdateError(1, vt_rf - motor_rf->measure.speed_aps);
-    ChassisPower_UpdateError(2, vt_lb - motor_lb->measure.speed_aps);
-    ChassisPower_UpdateError(3, vt_rb - motor_rb->measure.speed_aps);
+    ChassisPower_UpdateError(0, chassis_motor_ref_lf - motor_lf->measure.speed_aps);
+    ChassisPower_UpdateError(1, chassis_motor_ref_rf - motor_rf->measure.speed_aps);
+    ChassisPower_UpdateError(2, chassis_motor_ref_lb - motor_lb->measure.speed_aps);
+    ChassisPower_UpdateError(3, chassis_motor_ref_rb - motor_rb->measure.speed_aps);
 
     // 根据电机的反馈速度和IMU(如果有)计算真实速度
     EstimateSpeed();
