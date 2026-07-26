@@ -42,8 +42,12 @@
 #define TRACK_WIDTH 300  // 左右轮中心距，单位 mm
 #define CENTER_GIMBAL_OFFSET_X 0  // 云台旋转中心相对底盘几何中心的 x 向偏移，单位 mm
 #define CENTER_GIMBAL_OFFSET_Y 0  // 云台旋转中心相对底盘几何中心的 y 向偏移，单位 mm
-#define RADIUS_WHEEL 60  // 轮半径，若做严格 m/s 到电机角速度换算会用到
+#define RADIUS_WHEEL 75  // 轮半径，若做严格 m/s 到电机角速度换算会用到
 #define REDUCTION_RATIO_WHEEL 19.0f  // 底盘 M3508 减速比，常见 C620+M3508 为 19:1
+// 轮缘线速度 mm/s -> M3508 电机转子角速度 deg/s
+// 180 / pi ≈ 57.2957795
+#define CHASSIS_WHEEL_LINEAR_TO_MOTOR_APS  (REDUCTION_RATIO_WHEEL * 57.2957795f / RADIUS_WHEEL)
+
 
 // IMU 坐标轴到云台坐标轴的方向系数。
 // 若某轴反馈方向与控制正方向相反，将对应值改为 -1。

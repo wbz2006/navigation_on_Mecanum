@@ -214,10 +214,10 @@ static void OmniCalculate()
 static void LimitChassisOutput()
 {
     // 完成功率限制后进行电机参考输入设定
-    DJIMotorSetRef(motor_lf, vt_lf);
-    DJIMotorSetRef(motor_rf, vt_rf);
-    DJIMotorSetRef(motor_lb, vt_lb);
-    DJIMotorSetRef(motor_rb, vt_rb);
+    DJIMotorSetRef(motor_lf, vt_lf * CHASSIS_WHEEL_LINEAR_TO_MOTOR_APS);
+    DJIMotorSetRef(motor_rf, vt_rf * CHASSIS_WHEEL_LINEAR_TO_MOTOR_APS);
+    DJIMotorSetRef(motor_lb, vt_lb * CHASSIS_WHEEL_LINEAR_TO_MOTOR_APS);
+    DJIMotorSetRef(motor_rb, vt_rb * CHASSIS_WHEEL_LINEAR_TO_MOTOR_APS);
 }
 
 /**

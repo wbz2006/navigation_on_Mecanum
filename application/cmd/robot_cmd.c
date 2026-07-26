@@ -191,8 +191,8 @@ else if (switch_is_down(rc_data[TEMP].rc.switch_right))    // 右开关↓
 #define RC_DEADBAND(x, threshold) (abs(x) < (threshold) ? 0 : (x))
     int16_t rocker_r  = RC_DEADBAND(rc_data[TEMP].rc.rocker_r_,  30);
     int16_t rocker_r1 = RC_DEADBAND(rc_data[TEMP].rc.rocker_r1, 30);
-    chassis_cmd_send.vy = 10.0f * (float)rocker_r;      // 右摇杆竖直 -> 前进/后退
-    chassis_cmd_send.vx = 10.0f * (float)rocker_r1;      // 右摇杆水平 -> 左移/右移
+    chassis_cmd_send.vy = 0.7f * (float)rocker_r;      // 右摇杆竖直 -> 前进/后退
+    chassis_cmd_send.vx = 0.7f * (float)rocker_r1;      // 右摇杆水平 -> 左移/右移
 
     // 发射参数
     if (switch_is_up(rc_data[TEMP].rc.switch_right)) // 右侧开关状态[上],弹舱打开
@@ -314,8 +314,8 @@ static void NavigationControlSet()
         NavigationUSARTIsOnline() &&
         NavigationUSARTGetStatus() == NAVIGATION_STATUS_OK)
     {
-        chassis_cmd_send.vx = navigation_data[NAVIGATION_TEMP].vx * NAVIGATION_MPS_TO_CHASSIS_CMD_SCALE;
-        chassis_cmd_send.vy = -navigation_data[NAVIGATION_TEMP].vy * NAVIGATION_MPS_TO_CHASSIS_CMD_SCALE;
+        chassis_cmd_send.vx = navigation_data[NAVIGATION_TEMP].vx * 1000.0f;    // 将m/s -> mm/s
+        chassis_cmd_send.vy = -navigation_data[NAVIGATION_TEMP].vy * 1000.0f;
     }
     else
     {
