@@ -14,7 +14,7 @@
 #include "chassis.h"
 #include "robot_def.h"
 
-#include "power_manager_api.h"
+#include "chassis_power_adapter.h"
 #include "super_cap.h"
 #include "message_center.h"
 #include "referee_task.h"
@@ -165,11 +165,8 @@ void ChassisInit()
     chassis_pub = PubRegister("chassis_feed", sizeof(Chassis_Upload_Data_s));
 #endif // ONE_BOARD
 
-    // 初始化底盘功率管理器（替换旧PowerControl）
-    ChassisPower_Init(motor_lf, motor_rf, motor_lb, motor_rb);
-
-    // 初始化单电机功率控制：motor_lf 槽位0
-    SingleMotorPower_Init(0);
+    // 初始化底盘功率适配层,迁移底盘时优先检查此模块的电机绑定和功率配置.
+    ChassisPowerAdapter_Init(motor_lf, motor_rf, motor_lb, motor_rb);
     
 }
 
@@ -221,10 +218,11 @@ static void LimitChassisOutput()
     chassis_motor_ref_lb = vt_lb * CHASSIS_WHEEL_LINEAR_TO_MOTOR_APS;
     chassis_motor_ref_rb = vt_rb * CHASSIS_WHEEL_LINEAR_TO_MOTOR_APS;
 
-    DJIMotorSetRef(motor_lf, chassis_motor_ref_lf);
-    DJIMotorSetRef(motor_rf, chassis_motor_ref_rf);
-    DJIMotorSetRef(motor_lb, chassis_motor_ref_lb);
-    DJIMotorSetRef(motor_rb, chassis_motor_ref_rb);
+    ChassisPowerAdapter_SetMotorRef(chassis_motor_ref_lf,
+                                    chassis_motor_ref_rf,
+                                    chassis_motor_ref_lb,
+                                    chassis_motor_ref_rb);
+    ChassisPowerAdapter_UpdateError();
 }
 
 /**
@@ -242,10 +240,8 @@ static void EstimateSpeed()
 /* 机器人底盘控制核心任务 */
 void ChassisTask()
 {
-    
-   
 #ifdef ONE_BOARD
-SubGetMessage(chassis_sub, &chassis_cmd_recv);                     
+    SubGetMessage(chassis_sub, &chassis_cmd_recv);
 #endif
 #ifdef CHASSIS_BOARD
     chassis_cmd_recv = *(Chassis_Ctrl_Cmd_s *)CANCommGet(chasiss_can_comm);
@@ -260,7 +256,7 @@ SubGetMessage(chassis_sub, &chassis_cmd_recv);
 #endif
 
     // 设置功率上限（从裁判系统获取，若裁判系统未就绪则用默认80W）
-    ChassisPower_SetLimit(referee_data->GameRobotState.chassis_power_limit);
+    ChassisPowerAdapter_SetLimit(referee_data->GameRobotState.chassis_power_limit);
     if (chassis_cmd_recv.chassis_mode == CHASSIS_ZERO_FORCE)
     { // 如果出现重要模块离线或遥控器设置为急停,让电机停止
         DJIMotorStop(motor_lf);
@@ -375,13 +371,6 @@ SubGetMessage(chassis_sub, &chassis_cmd_recv);
     // 根据裁判系统的反馈数据和电容数据对输出限幅并设定闭环参考值
     LimitChassisOutput();
 
-    // 更新功率管理器的各电机误差（速度设定值 - 反馈值）
-    // 误差越大 → 分配的功率预算越多
-    ChassisPower_UpdateError(0, chassis_motor_ref_lf - motor_lf->measure.speed_aps);
-    ChassisPower_UpdateError(1, chassis_motor_ref_rf - motor_rf->measure.speed_aps);
-    ChassisPower_UpdateError(2, chassis_motor_ref_lb - motor_lb->measure.speed_aps);
-    ChassisPower_UpdateError(3, chassis_motor_ref_rb - motor_rb->measure.speed_aps);
-
     // 根据电机的反馈速度和IMU(如果有)计算真实速度
     EstimateSpeed();
 
@@ -401,12 +390,9 @@ SubGetMessage(chassis_sub, &chassis_cmd_recv);
 #endif // CHASSIS_BOARD
 
     // 更新底盘功率信息结构体（调试用）
-    chassis_power_info.predict_power_w = ChassisPower_GetPredictPower();
-    chassis_power_info.actual_power_w  = motor_lf->power_data.electrical_power_w
-                                       + motor_rf->power_data.electrical_power_w
-                                       + motor_lb->power_data.electrical_power_w
-                                       + motor_rb->power_data.electrical_power_w;
-    chassis_power_info.power_limit_w   = ChassisPower_GetLimit();
+    chassis_power_info.predict_power_w = ChassisPowerAdapter_GetPredictPower();
+    chassis_power_info.actual_power_w  = ChassisPowerAdapter_GetActualPower();
+    chassis_power_info.power_limit_w   = ChassisPowerAdapter_GetLimit();
 
     // RTT 日志: 每秒打印 motor_lf 速度和电流
     {

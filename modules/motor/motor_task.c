@@ -5,7 +5,7 @@
 #include "step_motor.h"
 #include "servo_motor.h"
 
-#include "power_manager_api.h"
+#include "chassis_power_adapter.h"
 
 extern DJIMotorInstance *motor_lf;
 
@@ -18,8 +18,8 @@ void MotorControlTask()
     // ① PID计算,结果存入每个电机的output_current
     DJIMotorControl();
 
-    // ② 功率管理器限幅（修改底盘电机的output_current）
-     ChassisPower_Update();
+    // ② 底盘功率适配层限幅（修改底盘电机的output_current）
+    ChassisPowerAdapter_LimitCurrent();
 
     // ②-bis 单电机功率控制：motor_lf 独立预算 30W
     // SingleMotorPower_Limit(motor_lf, 0, 20.0f);

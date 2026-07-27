@@ -154,6 +154,7 @@ modules/daemon/daemon.c \
 modules/alarm/buzzer.c \
 application/gimbal/gimbal.c \
 application/chassis/chassis.c \
+application/chassis/chassis_power_adapter.c \
 application/shoot/shoot.c \
 application/cmd/robot_cmd.c \
 application/robot.c
